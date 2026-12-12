@@ -1,0 +1,121 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AdminRole {
+  OWNER
+  ADMIN
+}
+
+enum AdminStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum SurveyStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum ResponseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model AdminUser {
+  id           String           @id @default(cuid())
+  email        String           @unique
+  name         String
+  passwordHash String
+  role         AdminRole        @default(ADMIN)
+  status       AdminStatus      @default(ACTIVE)
+  createdAt    DateTime         @default(now())
+  reviews      SurveyResponse[]
+}
+
+model Survey {
+  id               String          @id @default(cuid())
+  title            String
+  introText        String          @default("")
+  closingMessage   String          @default("")
+  termsText        String          @default("")
+  status           SurveyStatus    @default(DRAFT)
+  currentVersionId String?         @unique
+  currentVersion   SurveyVersion?  @relation("CurrentVersion", fields: [currentVersionId], references: [id])
+  versions         SurveyVersion[] @relation("SurveyVersions")
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+}
+
+model SurveyVersion {
+  id            String           @id @default(cuid())
+  surveyId      String
+  survey        Survey           @relation("SurveyVersions", fields: [surveyId], references: [id], onDelete: Cascade)
+  versionNumber Int
+  definition    Json
+  createdAt     DateTime         @default(now())
+  responses     SurveyResponse[]
+  currentFor    Survey?          @relation("CurrentVersion")
+
+  @@unique([surveyId, versionNumber])
+}
+
+model SurveyResponse {
+  id              String         @id @default(cuid())
+  surveyVersionId String
+  surveyVersion   SurveyVersion  @relation(fields: [surveyVersionId], references: [id])
+  answers         Json
+  submitterLabel  String         @default("")
+  status          ResponseStatus @default(PENDING)
+  reviewNote      String?
+  reviewerId      String?
+  reviewer        AdminUser?     @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+  reviewedAt      DateTime?
+  createdAt       DateTime       @default(now())
+  resource        Resource?
+
+  @@index([status, createdAt])
+  @@index([submitterLabel])
+}
+
+model Resource {
+  id               String         @id @default(cuid())
+  sourceResponseId String         @unique
+  sourceResponse   SurveyResponse @relation(fields: [sourceResponseId], references: [id], onDelete: Cascade)
+  name             String
+  description      String         @default("")
+  street           String         @default("")
+  city             String         @default("")
+  state            String         @default("")
+  zip              String         @default("")
+  phone            String         @default("")
+  website          String         @default("")
+  ageRange         String         @default("")
+  waitTime         String         @default("")
+  hoursStartDay    Int?
+  hoursEndDay      Int?
+  hoursOpen        String?
+  hoursClose       String?
+  timeZone         String         @default("America/New_York")
+  latitude         Float?
+  longitude        Float?
+  isActive         Boolean        @default(true)
+  createdAt        DateTime       @default(now())
+  categories       Category[]
+
+  @@index([isActive])
+  @@index([name])
+}
+
+model Category {
+  id        String     @id @default(cuid())
+  name      String     @unique
+  resources Resource[]
+}
